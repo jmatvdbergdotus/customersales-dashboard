@@ -1,0 +1,4 @@
+altair
+duckdb
+pandas
+streamlit
