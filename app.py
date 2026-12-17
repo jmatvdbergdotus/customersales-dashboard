@@ -1,14 +1,17 @@
 import os
+from calendar import monthrange
 from datetime import timedelta
 
 import altair as alt
 import duckdb
+import pandas as pd
 import streamlit as st
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 data_path = os.path.join(script_dir, "customer_sales.parquet")
 
 date_format = "%d/%m/%Y"
+month_format = "%B %Y"
 euro_format = "$,.2f"
 dutch_number_locale = {
     "decimal": ",",
@@ -44,31 +47,31 @@ if first_date is None:
     st.info("The sales extract contains no records.")
     st.stop()
 
+# Store the first day of each month as its filter value.
+months = pd.date_range(first_date.replace(day=1), last_date, freq="MS").date.tolist()
 left, right = st.columns(2)
-
-start_date = left.date_input(
-    "Start date",
-    value=first_date,
-    min_value=first_date,
-    max_value=last_date,
-    format="DD/MM/YYYY",
+start_month = left.selectbox(
+    "Start month and year", months, format_func=lambda month: month.strftime(month_format)
 )
-end_date = right.date_input(
-    "End date",
-    value=last_date,
-    min_value=first_date,
-    max_value=last_date,
-    format="DD/MM/YYYY",
+end_month = right.selectbox(
+    "End month and year",
+    months,
+    index=len(months) - 1,
+    format_func=lambda month: month.strftime(month_format),
 )
 
-if start_date > end_date:
-    st.error("The start date must be on or before the end date.")
+if start_month > end_month:
+    st.error("The start month must be on or before the end month.")
     st.stop()
 
-st.caption(f"Selected period: {start_date:{date_format}} to {end_date:{date_format}}")
-st.header("How did sales change month by month?")
-
+start_date = start_month
+last_day = monthrange(end_month.year, end_month.month)[1]
+end_date = end_month.replace(day=last_day)
 end_exclusive = end_date + timedelta(days=1)
+
+st.caption(f"Selected period: {start_date:{date_format}} to {end_date:{date_format}}")
+st.header("Q1. How did sales change month by month?")
+
 monthly_query = """
 SELECT
     CAST(date_trunc('month', sale_date) AS DATE) AS sales_month,
@@ -94,10 +97,10 @@ else:
         alt.Chart(monthly_sales)
         .mark_line(point=True)
         .encode(
-            x=alt.X("sales_month:T", title="Month", axis=alt.Axis(format=date_format)),
+            x=alt.X("sales_month:T", title="Month", axis=alt.Axis(format=month_format)),
             y=alt.Y("total_sales:Q", title="Total sales", axis=alt.Axis(format=euro_format)),
             tooltip=[
-                alt.Tooltip("sales_month:T", title="Month", format=date_format),
+                alt.Tooltip("sales_month:T", title="Month", format=month_format),
                 alt.Tooltip("total_sales:Q", title="Total sales", format=euro_format),
                 alt.Tooltip("order_lines:Q", title="Order lines", format=",d"),
             ],
@@ -108,7 +111,7 @@ else:
     st.altair_chart(chart)
     st.dataframe(
         monthly_sales.style.format(
-            {"sales_month": f"{{:{date_format}}}", "total_sales": "€ {:,.2f}"},
+            {"sales_month": f"{{:{month_format}}}", "total_sales": "€ {:,.2f}"},
             decimal=",",
             thousands=".",
         ),
@@ -120,7 +123,7 @@ else:
         },
     )
 
-st.header("Which product categories generated the most sales?")
+st.header("Q2. Which product categories generated the most sales?")
 top_n = st.number_input(
     "Top N product categories",
     min_value=1,
