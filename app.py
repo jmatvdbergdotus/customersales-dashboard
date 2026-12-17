@@ -107,12 +107,20 @@ with duckdb.connect() as connection:
 if monthly_sales.empty:
     st.info("No order lines were found in the selected period.")
 else:
-    # Use actual month starts as ticks so one month cannot appear twice.
-    month_dates = monthly_sales["sales_month"].tolist()
-    tick_step = (len(month_dates) + 7) // 8
+    # Keep labels on calendar month starts even when a month has no orders.
+    first_month_index = start_date.year * 12 + start_date.month - 1
+    last_month_index = end_date.year * 12 + end_date.month - 1
+    month_count = last_month_index - first_month_index + 1
+    if month_count <= 12:
+        label_interval = 1
+    elif month_count <= 24:
+        label_interval = 3
+    else:
+        label_interval = 6
+
     month_ticks = [
-        alt.DateTime(year=month.year, month=month.month, date=1)
-        for month in month_dates[::tick_step]
+        alt.DateTime(year=index // 12, month=index % 12 + 1, date=1)
+        for index in range(first_month_index, last_month_index + 1, label_interval)
     ]
     chart = (
         alt.Chart(monthly_sales)
@@ -121,7 +129,13 @@ else:
             x=alt.X(
                 "sales_month:T",
                 title="Month",
-                axis=alt.Axis(format=month_format, values=month_ticks, labelOverlap="greedy"),
+                axis=alt.Axis(
+                    format="%b %y",
+                    values=month_ticks,
+                    labelOverlap="greedy",
+                    labelFlush=True,
+                    labelPadding=8,
+                ),
             ),
             y=alt.Y("total_sales:Q", title="Total sales", axis=alt.Axis(format=euro_format)),
             tooltip=[
