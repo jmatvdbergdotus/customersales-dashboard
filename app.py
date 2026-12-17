@@ -148,15 +148,20 @@ else:
     )
 
     st.altair_chart(chart)
+    monthly_table = monthly_sales.assign(
+        year=monthly_sales["sales_month"].dt.year,
+        month=monthly_sales["sales_month"].dt.strftime("%B"),
+    )[["year", "month", "order_lines", "total_sales"]]
     st.dataframe(
-        monthly_sales.style.format(
-            {"sales_month": f"{{:{month_format}}}", "total_sales": "€ {:,.2f}"},
+        monthly_table.style.format(
+            {"total_sales": "€ {:,.2f}"},
             decimal=",",
             thousands=".",
         ),
         hide_index=True,
         column_config={
-            "sales_month": "Month",
+            "year": st.column_config.NumberColumn("Year", format="%d"),
+            "month": "Month",
             "order_lines": "Order lines",
             "total_sales": "Total sales",
         },
