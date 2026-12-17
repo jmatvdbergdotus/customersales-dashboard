@@ -1,6 +1,6 @@
 # CustomerSales Dashboard Specification
 
-**Version 0.5 · Proposed build specification and current-state assessment**
+**Version 0.6 · Proposed build specification and current-state assessment**
 
 ## 1. Assignment and decision
 
@@ -37,7 +37,7 @@ Personal certificates, notebook outputs and local connection details stay in the
 
 | ID | Management question and widget | Calculation and visible result |
 | --- | --- | --- |
-| **Q1** | How did sales change month by month during a selected period? **Year, start month and end month.** | Sum sales and count lines for each selected calendar month. Show an Altair line chart and a table in chronological order with month names and years. Display each month at most once on the chart axis. If a month between results has no records, display a gap and explain it rather than implying an observed total. |
+| **Q1** | How did sales change month by month during a selected period? **Year, start month and end month.** | Sum sales and count lines for each selected calendar month. Show an Altair line chart and a table in chronological order with month names and years. Use short month and year labels on the chart axis (for example, Jan 17). Space labels every month for up to 12 months, every three months for 13–24 months, and every six months for longer periods. Show the full month and year in the table and on hover. If a month between results has no records, display a gap and explain it rather than implying an observed total. |
 | **Q2** | Which segments generated the most sales in a selected period? **Shared year and month filters, Top N categories.** | Group sales by product category code, rank by sales descending, then by category code ascending when tied. Show a horizontal bar chart and matching table. Include blank or missing codes as an explicit unclassified category if they appear in a later extract. Return up to N categories. |
 | **Q3** | How concentrated are sales among our top customers? **Start and end date, Top N customers.** | Group by customer ID, rank by sales descending and then by numeric ID ascending. Show the selected customers, their combined sales, the overall sales for the same dates, and the share. Keep sales with missing IDs in the overall total and outside the ranking. If the overall sales total is zero or there are no eligible customer IDs, show an unavailable share with a reason. |
 | **Q4** | How did sales in one completed year compare with the previous year? **Reporting year.** | Compare 1 January–31 December of the selected year and the preceding year. Display both totals, the amount change and percentage change. Only mark comparisons as complete when both calendar windows are verified. See the coverage decision below. |
