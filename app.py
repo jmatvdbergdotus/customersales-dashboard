@@ -20,6 +20,7 @@ dutch_number_locale = {
 }
 
 st.title("CustomerSales fact sheet")
+st.caption("Total sales is the value of orders placed during the selected period, based on the order date.")
 
 if not os.path.isfile(data_path):
     st.error("Place customer_sales.parquet in the same folder as app.py.")
