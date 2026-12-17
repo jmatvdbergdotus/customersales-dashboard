@@ -234,7 +234,8 @@ else:
 
 def format_euros(amount):
     """Show a number with Dutch separators and the euro symbol."""
-    return "€ " + f"{amount:,.2f}".translate(str.maketrans(",.", ".,"))
+    sign = "−" if amount < 0 else ""
+    return sign + "€ " + f"{abs(amount):,.2f}".translate(str.maketrans(",.", ".,"))
 
 
 st.header("Q3. How concentrated are sales among our top customers?")
@@ -318,6 +319,113 @@ else:
                 "customer_sales": "Total sales",
             },
         )
+
+comparison_query = """
+WITH periods AS (
+    SELECT *
+    FROM (VALUES
+        ('current', CAST(? AS DATE), CAST(? AS DATE)),
+        ('prior', CAST(? AS DATE), CAST(? AS DATE))
+    ) AS windows(period, start_date, end_exclusive)
+)
+SELECT windows.period, SUM(sales.sales_amount) AS recorded_sales
+FROM periods AS windows
+LEFT JOIN read_parquet(?) AS sales
+    ON sales.sale_date >= windows.start_date
+   AND sales.sale_date < windows.end_exclusive
+GROUP BY windows.period
+"""
+
+
+def show_sales_comparison(current_start, current_end, prior_start, prior_end):
+    st.caption(
+        "Recorded sales only — coverage unverified. "
+        f"Current period: {current_start:{date_format}} to {current_end:{date_format}}. "
+        f"Prior period: {prior_start:{date_format}} to {prior_end:{date_format}}."
+    )
+
+    with duckdb.connect() as connection:
+        totals = dict(
+            connection.execute(
+                comparison_query,
+                [
+                    current_start,
+                    current_end + timedelta(days=1),
+                    prior_start,
+                    prior_end + timedelta(days=1),
+                    data_path,
+                ],
+            ).fetchall()
+        )
+
+    current_sales = totals["current"]
+    prior_sales = totals["prior"]
+    amount_change = None
+    percentage_change = None
+
+    if current_sales is None or prior_sales is None:
+        st.info("A comparison is unavailable because at least one period has no recorded sales rows.")
+    else:
+        amount_change = current_sales - prior_sales
+        if prior_sales == 0:
+            st.info("Percentage change is unavailable because prior sales are zero.")
+        else:
+            percentage_change = f"{amount_change / prior_sales:.2%}".replace(".", ",")
+
+    current_metric, prior_metric, amount_metric, percent_metric = st.columns(4)
+    current_metric.metric(
+        "Current period sales",
+        "Unavailable" if current_sales is None else format_euros(current_sales),
+    )
+    prior_metric.metric(
+        "Prior period sales",
+        "Unavailable" if prior_sales is None else format_euros(prior_sales),
+    )
+    amount_metric.metric(
+        "Amount change",
+        "Unavailable" if amount_change is None else format_euros(amount_change),
+    )
+    percent_metric.metric(
+        "Percentage change",
+        "Unavailable" if percentage_change is None else percentage_change,
+    )
+
+
+comparison_years = years[1:]
+
+st.header("Q4. How did sales in one year compare with the previous year?")
+if comparison_years:
+    reporting_year = st.selectbox(
+        "Reporting year", comparison_years, index=len(comparison_years) - 1
+    )
+    show_sales_comparison(
+        date(reporting_year, 1, 1),
+        date(reporting_year, 12, 31),
+        date(reporting_year - 1, 1, 1),
+        date(reporting_year - 1, 12, 31),
+    )
+else:
+    st.info("The extract needs order dates from at least two calendar years for a comparison.")
+
+st.header("Q5. How do year-to-date sales compare with the same period last year?")
+if comparison_years:
+    as_of_date = st.date_input(
+        "As-of date",
+        value=last_date,
+        min_value=date(comparison_years[0], 1, 1),
+        max_value=last_date,
+        format="DD/MM/YYYY",
+    )
+    prior_year = as_of_date.year - 1
+    prior_day = min(as_of_date.day, monthrange(prior_year, as_of_date.month)[1])
+    show_sales_comparison(
+        date(as_of_date.year, 1, 1),
+        as_of_date,
+        date(prior_year, 1, 1),
+        date(prior_year, as_of_date.month, prior_day),
+    )
+else:
+    st.info("The extract needs order dates from at least two calendar years for a comparison.")
 
 st.header("Q6. Which customer cities generated the most sales?")
 st.caption("City is the customer's recorded city.")
