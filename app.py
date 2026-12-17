@@ -8,6 +8,15 @@ import streamlit as st
 script_dir = os.path.dirname(os.path.abspath(__file__))
 data_path = os.path.join(script_dir, "customer_sales.parquet")
 
+date_format = "%d/%m/%Y"
+euro_format = "$,.2f"
+dutch_number_locale = {
+    "decimal": ",",
+    "thousands": ".",
+    "grouping": [3],
+    "currency": ["€ ", ""],
+}
+
 st.title("CustomerSales fact sheet")
 
 if not os.path.isfile(data_path):
@@ -15,7 +24,7 @@ if not os.path.isfile(data_path):
     st.stop()
 
 with duckdb.connect() as connection:
-    first_date, last_date, category_count = connection.execute(
+    date_summary = connection.execute(
         """
         SELECT
             CAST(MIN(sale_date) AS DATE),
@@ -26,6 +35,11 @@ with duckdb.connect() as connection:
         [data_path],
     ).fetchone()
 
+if date_summary is None:
+    raise RuntimeError("DuckDB did not return a sales date summary.")
+
+first_date, last_date, category_count = date_summary
+
 if first_date is None:
     st.info("The sales extract contains no records.")
     st.stop()
@@ -33,17 +47,25 @@ if first_date is None:
 left, right = st.columns(2)
 
 start_date = left.date_input(
-    "Start date", value=first_date, min_value=first_date, max_value=last_date
+    "Start date",
+    value=first_date,
+    min_value=first_date,
+    max_value=last_date,
+    format="DD/MM/YYYY",
 )
 end_date = right.date_input(
-    "End date", value=last_date, min_value=first_date, max_value=last_date
+    "End date",
+    value=last_date,
+    min_value=first_date,
+    max_value=last_date,
+    format="DD/MM/YYYY",
 )
 
 if start_date > end_date:
     st.error("The start date must be on or before the end date.")
     st.stop()
 
-st.caption(f"Selected period: {start_date:%d %b %Y} to {end_date:%d %b %Y}")
+st.caption(f"Selected period: {start_date:{date_format}} to {end_date:{date_format}}")
 st.header("How did sales change month by month?")
 
 end_exclusive = end_date + timedelta(days=1)
@@ -72,18 +94,31 @@ else:
         alt.Chart(monthly_sales)
         .mark_line(point=True)
         .encode(
-            x=alt.X("sales_month:T", title="Month", axis=alt.Axis(format="%b %Y")),
-            y=alt.Y("total_sales:Q", title="Sales"),
+            x=alt.X("sales_month:T", title="Month", axis=alt.Axis(format=date_format)),
+            y=alt.Y("total_sales:Q", title="Total sales", axis=alt.Axis(format=euro_format)),
             tooltip=[
-                alt.Tooltip("sales_month:T", title="Month", format="%b %Y"),
-                alt.Tooltip("total_sales:Q", title="Sales", format=",.2f"),
+                alt.Tooltip("sales_month:T", title="Month", format=date_format),
+                alt.Tooltip("total_sales:Q", title="Total sales", format=euro_format),
                 alt.Tooltip("order_lines:Q", title="Order lines", format=",d"),
             ],
         )
+        .configure(locale={"number": dutch_number_locale})
     )
 
     st.altair_chart(chart)
-    st.dataframe(monthly_sales, hide_index=True)
+    st.dataframe(
+        monthly_sales.style.format(
+            {"sales_month": f"{{:{date_format}}}", "total_sales": "€ {:,.2f}"},
+            decimal=",",
+            thousands=".",
+        ),
+        hide_index=True,
+        column_config={
+            "sales_month": "Month",
+            "order_lines": "Order lines",
+            "total_sales": "Total sales",
+        },
+    )
 
 st.header("Which product categories generated the most sales?")
 top_n = st.number_input(
@@ -123,7 +158,7 @@ else:
         alt.Chart(category_sales)
         .mark_bar()
         .encode(
-            x=alt.X("total_sales:Q", title="Total sales"),
+            x=alt.X("total_sales:Q", title="Total sales", axis=alt.Axis(format=euro_format)),
             y=alt.Y(
                 "category:N",
                 title="Product category",
@@ -131,18 +166,19 @@ else:
             ),
             tooltip=[
                 alt.Tooltip("category:N", title="Product category"),
-                alt.Tooltip("total_sales:Q", title="Total sales", format=",.2f"),
+                alt.Tooltip("total_sales:Q", title="Total sales", format=euro_format),
             ],
         )
+        .configure(locale={"number": dutch_number_locale})
     )
     st.altair_chart(category_chart)
     st.dataframe(
-        category_sales,
+        category_sales.style.format(
+            {"total_sales": "€ {:,.2f}"}, decimal=",", thousands="."
+        ),
         hide_index=True,
         column_config={
             "category": "Product category",
-            "total_sales": st.column_config.NumberColumn(
-                "Total sales", format="%.2f"
-            ),
+            "total_sales": "Total sales",
         },
     )
