@@ -1,10 +1,9 @@
 import os
-from calendar import monthrange
-from datetime import timedelta
+from calendar import month_name, monthrange
+from datetime import date, timedelta
 
 import altair as alt
 import duckdb
-import pandas as pd
 import streamlit as st
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -47,24 +46,38 @@ if first_date is None:
     st.info("The sales extract contains no records.")
     st.stop()
 
-# Store the first day of each month as its filter value.
-months = pd.date_range(first_date.replace(day=1), last_date, freq="MS").date.tolist()
-left, right = st.columns(2)
-start_month = left.selectbox(
-    "Start month and year", months, format_func=lambda month: month.strftime(month_format)
-)
-end_month = right.selectbox(
-    "End month and year",
-    months,
-    index=len(months) - 1,
-    format_func=lambda month: month.strftime(month_format),
+year_column, start_column, end_column = st.columns(3)
+years = list(range(first_date.year, last_date.year + 1))
+selected_year = year_column.selectbox(
+    "Year", [None, *years], format_func=lambda year: "All years" if year is None else str(year)
 )
 
-if start_month > end_month:
-    st.error("The start month must be on or before the end month.")
-    st.stop()
+if selected_year is None:
+    start_column.selectbox("Start month", ["All months"], disabled=True)
+    end_column.selectbox("End month", ["All months"], disabled=True)
+    start_date = first_date.replace(day=1)
+    end_month = last_date.replace(day=1)
+else:
+    first_month = first_date.month if selected_year == first_date.year else 1
+    last_month = last_date.month if selected_year == last_date.year else 12
+    months = list(range(first_month, last_month + 1))
+    start_month = start_column.selectbox(
+        "Start month", months, format_func=lambda month: month_name[month]
+    )
+    selected_end_month = end_column.selectbox(
+        "End month",
+        months,
+        index=len(months) - 1,
+        format_func=lambda month: month_name[month],
+    )
 
-start_date = start_month
+    if start_month > selected_end_month:
+        st.error("The start month must be on or before the end month.")
+        st.stop()
+
+    start_date = date(selected_year, start_month, 1)
+    end_month = date(selected_year, selected_end_month, 1)
+
 last_day = monthrange(end_month.year, end_month.month)[1]
 end_date = end_month.replace(day=last_day)
 end_exclusive = end_date + timedelta(days=1)
@@ -93,11 +106,22 @@ with duckdb.connect() as connection:
 if monthly_sales.empty:
     st.info("No order lines were found in the selected period.")
 else:
+    # Use actual month starts as ticks so one month cannot appear twice.
+    month_dates = monthly_sales["sales_month"].tolist()
+    tick_step = (len(month_dates) + 7) // 8
+    month_ticks = [
+        alt.DateTime(year=month.year, month=month.month, date=1)
+        for month in month_dates[::tick_step]
+    ]
     chart = (
         alt.Chart(monthly_sales)
         .mark_line(point=True)
         .encode(
-            x=alt.X("sales_month:T", title="Month", axis=alt.Axis(format=month_format)),
+            x=alt.X(
+                "sales_month:T",
+                title="Month",
+                axis=alt.Axis(format=month_format, values=month_ticks, labelOverlap="greedy"),
+            ),
             y=alt.Y("total_sales:Q", title="Total sales", axis=alt.Axis(format=euro_format)),
             tooltip=[
                 alt.Tooltip("sales_month:T", title="Month", format=month_format),
