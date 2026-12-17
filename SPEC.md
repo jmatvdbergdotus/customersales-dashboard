@@ -1,6 +1,6 @@
 # CustomerSales Dashboard Specification
 
-**Version 0.9 · Proposed build specification and current-state assessment**
+**Version 1.0 · Proposed build specification and current-state assessment**
 
 ## 1. Assignment and decision
 
@@ -17,7 +17,7 @@ The exploration assignment requires a Streamlit fact sheet with at least five ma
 | ControlStructuresAssignment notebook | Practice with conditions, loops and exception handling, including invalid input. | Check dates and empty results. Keep input errors understandable. |
 | DuckDB demo | Locates Parquet files with `os.path`, loads temporary tables, counts rows, joins customers to orders and order lines, and saves an Altair chart. | Reuse the pattern of checking rows before aggregating and keeping SQL and chart logic easy to explain. The city chart is a practice example. The dashboard's segment is a product category code. |
 | CustomerSales notebook and local Excel workbook | SQL Server extraction through ODBC, pandas checks and Parquet export, a saved DuckDB table, a monthly query, and an Excel source and Pivot sheet. The student reported that monthly results matched Excel. | Use this as the Q1 starting point. Record the precise selections and Excel results before claiming formal acceptance. |
-| Public [app.py](app.py) and [Parquet extract](customer_sales.parquet) | Q1 has separate year and month controls, a DuckDB query, an Altair line chart and a results table. Q2 uses the same month range, a Top N widget, and a horizontal bar chart with a matching table. The app reads Parquet directly. The notebook also demonstrates a persistent DuckDB file. | Keep Parquet as the public runtime input. Use DuckDB in both workflows. The published code covers Q1–Q3 and Q6. Q4–Q5 and the full Excel evidence remain to be built. |
+| Public [app.py](app.py) and [Parquet extract](customer_sales.parquet) | Q1 has separate year and month controls, a DuckDB query, an Altair line chart and a results table. Q2 uses the same month range, a Top N widget, and a horizontal bar chart with a matching table. The app reads Parquet directly. The notebook also demonstrates a persistent DuckDB file. | Keep Parquet as the public runtime input. Use DuckDB in both workflows. The published app displays Q1–Q6 in numerical order. Q4 and Q5 have their own date controls. See the acceptance checks for Excel validation status. |
 
 Personal certificates, notebook outputs and local connection details stay in the student's coursework. This public repository contains the app, its approved extract and this specification.
 
@@ -44,7 +44,7 @@ Personal certificates, notebook outputs and local connection details stay in the
 | **Q5** | How do sales from 1 January through a selected date compare with the same period last year? **As-of date.** | Compare each year's 1 January through the same month and day. Map 29 February to 28 February in a non-leap comparison year. Display both date windows, totals, amount change and percentage change. Apply the same coverage rule to both windows. |
 | **Q6** | Which customer cities generated the most sales? **Shared year and month filters, Top N customer cities.** | Group the value of orders placed by the customer's recorded city. Rank by sales descending, then by city name ascending when tied. Show a horizontal bar chart and matching table. Group missing or blank city values under Unknown city so these order lines remain in sales totals. |
 
-For Q4 and Q5, amount change is current minus prior. Percentage change is the amount change divided by prior sales, multiplied by 100. A zero prior total makes the percentage unavailable. A verified period with no transactions can show zero. An unverified period needs an explicit coverage label. Top N defaults to three, or the number available if fewer exist. Q1–Q3 and Q6 share the month range. Q4 and Q5 use their own date controls.
+For Q4 and Q5, amount change is current minus prior. Percentage change is the amount change divided by prior sales, multiplied by 100. A zero prior total makes the percentage unavailable. A verified period with no transactions can show zero. For the current unverified extract, show an unavailable total and change when a window contains no sales rows. Show the coverage label beside both comparisons. Top N defaults to three, or the number available if fewer exist. Q1–Q3 and Q6 share the month range. Q4 and Q5 use their own date controls and default to the latest year and latest observed sale date respectively. Both require a selected year after the first observed year.
 
 ### Decisions for the student to review
 
@@ -67,13 +67,13 @@ These benchmark values were calculated from the public Parquet extract in DuckDB
 | **Q1-B** | Select 2017 and choose February for both month filters. Check the last day is included. Select a start month after the end month to trigger a message. | Filter the raw rows to the same dates and compare the total and count. |
 | **Q2-A** | All years, Top 2. Show `lux` at € 49.886,05 and `bio` at € 46.440,95. | Pivot by category and sort by totals. Compare category order and displayed amounts. |
 | **Q3-A** | All years, Top 3. Customer IDs 11, 13 and 19 have combined sales of € 41.806,90 out of € 126.780,20, or **32,98%**. Change Top N and check that the denominator stays the same. | Rank a customer PivotTable. Sum the displayed customers and divide by all filtered sales. |
-| **Q4-A** | Select 2019 vs 2018. Recorded totals are 36,570.20 and 45,789.20, with a change of **−9,219.00 (−20.13%)**. Display the coverage label until both years are verified. | Use one full-year `SUMIFS` per year and calculate both changes. |
-| **Q5-A** | As of 31 January 2019, compare 1–31 January in 2019 and 2018. Recorded totals are 1,984.40 and 3,449.05, with a change of **−1,464.65 (−42.47%)**. | Use one `SUMIFS` per matching window and compare the actual start and end dates as well as the results. |
+| **Q4-A** | Select 2019 vs 2018. Recorded totals are € 36.570,20 and € 45.789,20, with a change of **−€ 9.219,00 (−20,13%)**. Display the coverage label until both years are verified. | Use one full-year `SUMIFS` per year and calculate both changes. |
+| **Q5-A** | As of 31 January 2019, compare 1–31 January in 2019 and 2018. Recorded totals are € 1.984,40 and € 3.449,05, with a change of **−€ 1.464,65 (−42,47%)**. | Use one `SUMIFS` per matching window and compare the actual start and end dates as well as the results. |
 | **Q6-A** | All years, Top 3. Show Eindhoven at € 37.971,25, Helmond at € 26.287,65 and Veghel at € 26.017,40. With Top 6, the cities sum to € 126.780,20. | Pivot the updated order lines by `customer_city` and sum `sales_amount`. Apply the same date filter and sort by sales, with city name as the tie-break. Compare the city labels, amounts and grand total. |
 | **FMT-1** | For Q1 and Q2, check Dutch euro amounts and dd/mm/yyyy dates. Q1 shows 2017 in Year, January in Month, and € 5.209,90 in Total sales. The exact dates in the selected-period caption use dd/mm/yyyy. | Format dates as dd/mm/yyyy and sales as Dutch euros in Excel. Compare the underlying numeric totals as well as their displayed values. |
 | **EDGE-1** | Test a ranking tie, a missing category or customer, an empty range, a zero base and 29 February using a separate small test table where the public extract lacks such rows. | Make the same small test table in Excel and calculate the expected order, labels and results independently. |
 
-Log **case ID, extract version, widget values, expected Excel result, actual app result, difference and status**. Q1 has a reported Excel cross-check. Local Streamlit checks confirmed Q2-A and that changing Top N leaves Q1 results intact. Local SQL checks cover ties, blank and missing categories, an empty range, and timestamp boundaries. Independent Excel validation for Q2 remains open. Q3 local checks cover its full-range benchmark, the fixed denominator, and unavailable shares. Independent Excel validation for Q3 remains open. The Q6 benchmark and the enriched extract totals were checked locally. Independent Excel validation for Q6 remains open. Q4–Q5 still need implementation and validation. Test again through the widgets after any query changes.
+Log **case ID, extract version, widget values, expected Excel result, actual app result, difference and status**. Q1 has a reported Excel cross-check. Local Streamlit checks confirmed Q2-A and that changing Top N leaves Q1 results intact. Local SQL checks cover ties, blank and missing categories, an empty range, and timestamp boundaries. Independent Excel validation for Q2 remains open. Q3 local checks cover its full-range benchmark, the fixed denominator, and unavailable shares. Independent Excel validation for Q3 remains open. Q6-A passed in Excel using a refreshed PivotTable. All six city amounts and the grand total matched. Q4-A and Q5-A were checked locally against the extract. Independent Excel validation for Q4 and Q5 and confirmation of full-period coverage remain open. Test again through the widgets after any query changes.
 
 ## 6. How to use this spec with an AI coding agent
 
@@ -81,7 +81,7 @@ This is a small-project adaptation of Volkhover's published approach. It links o
 
 1. Review D1–D4 and record any changes here. Start with Q1 as the reference behaviour.
 2. Build Q2 in a notebook or small SQL exercise first. Calculate Q2-A independently in Excel. Ask the agent to add Q2 to Streamlit, explain the query, and show evidence that Q1 still works.
-3. Continue with Q4 and Q5. Ask the agent to identify any assumptions about date coverage or missing data before implementing an affected rule.
+3. Check Q4-A and Q5-A independently in Excel. Confirm source coverage before accepting either as a complete-period comparison.
 4. Review the widget behaviour and explain the SQL with your own example. Record the Excel checks and any changes to the specification alongside the implementation.
 
 **Example prompt for the next build step**
