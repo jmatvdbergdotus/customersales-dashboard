@@ -32,7 +32,8 @@ with duckdb.connect() as connection:
         SELECT
             CAST(MIN(sale_date) AS DATE),
             CAST(MAX(sale_date) AS DATE),
-            COUNT(DISTINCT COALESCE(NULLIF(TRIM(segment), ''), 'Unclassified'))
+            COUNT(DISTINCT COALESCE(NULLIF(TRIM(segment), ''), 'Unclassified')),
+            COUNT(DISTINCT customer_id)
         FROM read_parquet(?)
         """,
         [data_path],
@@ -41,7 +42,7 @@ with duckdb.connect() as connection:
 if date_summary is None:
     raise RuntimeError("DuckDB did not return a sales date summary.")
 
-first_date, last_date, category_count = date_summary
+first_date, last_date, category_count, customer_count = date_summary
 
 if first_date is None:
     st.info("The sales extract contains no records.")
@@ -229,3 +230,90 @@ else:
             "total_sales": "Total sales",
         },
     )
+
+def format_euros(amount):
+    """Show a number with Dutch separators and the euro symbol."""
+    return "€ " + f"{amount:,.2f}".translate(str.maketrans(",.", ".,"))
+
+
+st.header("Q3. How concentrated are sales among our top customers?")
+customer_limit = max(1, customer_count)
+top_customer_count = st.number_input(
+    "Top N customers",
+    min_value=1,
+    max_value=customer_limit,
+    value=min(3, customer_limit),
+    step=1,
+    disabled=customer_count == 0,
+)
+
+customer_query = """
+WITH period_sales AS (
+    SELECT customer_id, sales_amount
+    FROM read_parquet(?)
+    WHERE sale_date >= ?
+      AND sale_date < ?
+),
+top_customers AS (
+    SELECT customer_id, SUM(sales_amount) AS customer_sales
+    FROM period_sales
+    WHERE customer_id IS NOT NULL
+    GROUP BY customer_id
+    ORDER BY customer_sales DESC, customer_id ASC
+    LIMIT ?
+),
+overall AS (
+    SELECT COUNT(*) AS order_lines, SUM(sales_amount) AS overall_sales
+    FROM period_sales
+)
+SELECT
+    top_customers.customer_id,
+    top_customers.customer_sales,
+    SUM(top_customers.customer_sales) OVER () AS top_sales,
+    overall.overall_sales,
+    overall.order_lines
+FROM overall
+LEFT JOIN top_customers ON TRUE
+ORDER BY customer_sales DESC, customer_id ASC
+"""
+
+with duckdb.connect() as connection:
+    customer_results = connection.execute(
+        customer_query,
+        [data_path, start_date, end_exclusive, top_customer_count],
+    ).df()
+
+if customer_results["order_lines"].iloc[0] == 0:
+    st.info("No order lines were found in the selected period.")
+else:
+    ranked_customers = customer_results.loc[
+        customer_results["customer_id"].notna(), ["customer_id", "customer_sales"]
+    ]
+    overall_sales = customer_results["overall_sales"].iloc[0]
+    top_sales = 0 if ranked_customers.empty else customer_results["top_sales"].iloc[0]
+
+    top_metric, total_metric, share_metric = st.columns(3)
+    top_metric.metric("Top customers' sales", format_euros(top_sales))
+    total_metric.metric("Total sales in period", format_euros(overall_sales))
+
+    if ranked_customers.empty:
+        share_metric.metric("Share of total sales", "Unavailable")
+        st.info("No customer IDs are available for the selected period.")
+    else:
+        if overall_sales == 0:
+            share_metric.metric("Share of total sales", "Unavailable")
+            st.info("The share is unavailable because total sales in the period are zero.")
+        else:
+            share = f"{top_sales / overall_sales:.2%}".replace(".", ",")
+            share_metric.metric("Share of total sales", share)
+
+        st.dataframe(
+            ranked_customers.style.format(
+                {"customer_sales": "€ {:,.2f}"}, decimal=",", thousands="."
+            ),
+            hide_index=True,
+            column_config={
+                "customer_id": st.column_config.NumberColumn("Customer ID", format="%d"),
+                "customer_sales": "Total sales",
+            },
+        )
