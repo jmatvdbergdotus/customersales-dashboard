@@ -1,6 +1,6 @@
 # CustomerSales Dashboard Specification
 
-**Version 0.1 · 17 December 2026 · Proposed build specification and current-state assessment**
+**Version 0.2 · Proposed build specification and current-state assessment**
 
 ## 1. Assignment and decision
 
@@ -24,9 +24,10 @@ Personal certificates, notebook outputs and local connection details stay in the
 ## 3. Data and common rules
 
 - **One row** represents one product on one order. The pair `order_id` and `product_id` identifies that line. The extraction starts from `orderline`, joins `custorder` for `sale_date` and `customer_id`, and joins `product` for `segment`.
-- **Sales** are the sum of `sales_amount`, the source line total. Sales are reported by order date. The discount, tax and currency conventions need confirmation before the app adds a currency symbol or makes more specific claims. Preserve the source amount, including any signed adjustments in a future extract. Sum exact values before formatting to two decimal places. `COUNT(*)` is a count of order lines.
+- **Sales** are the sum of `sales_amount`, the source line total. Sales are reported by order date. Display the supplied amounts in euros using Dutch (Netherlands) formatting. Confirm the discount and tax conventions before making more specific claims. Preserve the source amount, including any signed adjustments in a future extract. Sum exact values before formatting to two decimal places. `COUNT(*)` is a count of order lines.
 - **Observed public snapshot.** DuckDB found 530 rows, 10 distinct customers, three category codes, and total sales of **126,780.20**. Order dates run from **6 January 2017 through 26 December 2019**. The checks found no duplicate order/product pair, missing date or amount, missing customer or category, or negative sale. These observations refer to this extract.
 - **Date filters** include both selected dates. Query from the start date up to, but excluding, the day after the end date. A monthly group uses the first day of its month as a label. A filter starting mid-month includes only eligible rows. If the range is reversed, show a clear message. If there are no rows, show an empty-state message. Show the effective date range with each result.
+- **Display format.** Use Dutch euro formatting for sales in tables, chart axes, tooltips and future summary figures, for example **€ 49.886,05**. Use **dd/mm/yyyy** for dates in widgets, date ranges, tables and chart labels or tooltips, for example **06/01/2017**. The app still filters dates and sorts sales by their underlying values.
 - **Coverage.** A first or last sale date says when orders occurred. It does not show when the source became complete or when extraction stopped. Record the extract's verified coverage separately. Apply this rule to annual and YTD comparisons.
 - **Read-only app.** Streamlit uses DuckDB to query the included Parquet file and Altair for charts. Python builds the date windows and passes widget values as SQL parameters. Use the existing familiar `os.path` approach if editing path code. The app should work from a fresh clone using the README commands and show an actionable message for a missing file. The optional saved DuckDB file is a notebook learning exercise. The deployed dashboard needs no SQL Server connection.
 - **Refresh.** Use the same snapshot for the app and Excel. When the data changes, record the new snapshot and rerun the checks. If the local DuckDB table is used for a cross-check, refresh it explicitly because `CREATE TABLE IF NOT EXISTS` leaves an existing table as it is.
@@ -48,7 +49,7 @@ For Q4 and Q5, amount change is current minus prior. Percentage change is the am
 | Decision | Proposed rule and reason |
 | --- | --- |
 | **D1. Historical coverage** | Confirm coverage from the source or with the teacher. Until then, let users inspect historical Q4 and Q5 comparisons labelled **Recorded sales only — coverage unverified**, with visible dates and no claim that the periods are complete. If the assignment requires verified full-year coverage, Q4 acceptance stays open until coverage is established. Use 2019 vs 2018 and January YTD to demonstrate the calculations. Never default to today's year for this extract. |
-| **D2. Meaning of sales** | Use source line totals and neutral labels for this build. Confirm currency, tax, discounts and adjustment interpretation before extending the measure or giving financial advice. |
+| **D2. Meaning of sales** | Use source line totals and display them in euros as requested. Confirm tax, discounts and adjustment interpretation before extending the measure or giving financial advice. |
 | **D3. Where decline comes from** | Q2 and Q3 show who or what contributed to sales in a selected window. A ranked chart alone cannot explain a decline. Consider using the same category selection in two periods during the walkthrough. A formal breakdown of changes by category is a possible later question. |
 | **D4. Public evidence** | Publish this specification and the approved extract in the public repository. Keep source credentials and personal coursework private. Record test evidence by case ID and value. Only publish an Excel workbook if it is cleared for sharing. |
 
@@ -62,10 +63,11 @@ These benchmark values were calculated from the public Parquet extract in DuckDB
 | --- | --- | --- |
 | **Q1-A** | 6–31 January 2017 shows January 2017, 20 order lines and sales of 5,209.90. | Group the filtered rows by year and month, sum sales and count order lines. |
 | **Q1-B** | Change the range to part of a month. Check that the selected end day is included and reverse the dates to trigger a message. | Filter the raw rows to the same dates and compare the total and count. |
-| **Q2-A** | Full observed date range, Top 2. Show `lux` at 49,886.05 and `bio` at 46,440.95. | Pivot by category and sort by totals. Compare category order and displayed amounts. |
+| **Q2-A** | 06/01/2017–26/12/2019, Top 2. Show `lux` at € 49.886,05 and `bio` at € 46.440,95. | Pivot by category and sort by totals. Compare category order and displayed amounts. |
 | **Q3-A** | Full observed date range, Top 3. Combined sales are 41,806.90 out of 126,780.20, or **32.98%**. Change Top N and check that the denominator stays the same. | Rank a customer PivotTable. Sum the displayed customers and divide by all filtered sales. |
 | **Q4-A** | Select 2019 vs 2018. Recorded totals are 36,570.20 and 45,789.20, with a change of **−9,219.00 (−20.13%)**. Display the coverage label until both years are verified. | Use one full-year `SUMIFS` per year and calculate both changes. |
 | **Q5-A** | As of 31 January 2019, compare 1–31 January in 2019 and 2018. Recorded totals are 1,984.40 and 3,449.05, with a change of **−1,464.65 (−42.47%)**. | Use one `SUMIFS` per matching window and compare the actual start and end dates as well as the results. |
+| **FMT-1** | For Q1 and Q2, check Dutch euro amounts and dd/mm/yyyy dates. Q1 January 2017 is labelled 01/01/2017 and shows € 5.209,90. | Format dates as dd/mm/yyyy and sales as Dutch euros in Excel. Compare the underlying numeric totals as well as their displayed values. |
 | **EDGE-1** | Test a ranking tie, a missing category or customer, an empty range, a zero base and 29 February using a separate small test table where the public extract lacks such rows. | Make the same small test table in Excel and calculate the expected order, labels and results independently. |
 
 Log **case ID, extract version, widget values, expected Excel result, actual app result, difference and status**. Q1 has a reported Excel cross-check. Local Streamlit checks confirmed Q2-A and that changing Top N leaves Q1 results intact. Local SQL checks cover ties, blank and missing categories, an empty range, and timestamp boundaries. Independent Excel validation for Q2 remains open. Q3–Q5 still need implementation and validation. Test again through the widgets after any query changes.
