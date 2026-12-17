@@ -33,7 +33,8 @@ with duckdb.connect() as connection:
             CAST(MIN(sale_date) AS DATE),
             CAST(MAX(sale_date) AS DATE),
             COUNT(DISTINCT COALESCE(NULLIF(TRIM(segment), ''), 'Unclassified')),
-            COUNT(DISTINCT customer_id)
+            COUNT(DISTINCT customer_id),
+            COUNT(DISTINCT COALESCE(NULLIF(TRIM(customer_city), ''), 'Unknown city'))
         FROM read_parquet(?)
         """,
         [data_path],
@@ -42,7 +43,7 @@ with duckdb.connect() as connection:
 if date_summary is None:
     raise RuntimeError("DuckDB did not return a sales date summary.")
 
-first_date, last_date, category_count, customer_count = date_summary
+first_date, last_date, category_count, customer_count, city_count = date_summary
 
 if first_date is None:
     st.info("The sales extract contains no records.")
@@ -317,3 +318,60 @@ else:
                 "customer_sales": "Total sales",
             },
         )
+
+st.header("Q6. Which customer cities generated the most sales?")
+st.caption("City is the customer's recorded city.")
+top_city_count = st.number_input(
+    "Top N customer cities",
+    min_value=1,
+    max_value=city_count,
+    value=min(3, city_count),
+    step=1,
+)
+
+city_query = """
+WITH sales_by_city AS (
+    SELECT
+        COALESCE(NULLIF(TRIM(customer_city), ''), 'Unknown city') AS city,
+        SUM(sales_amount) AS city_sales
+    FROM read_parquet(?)
+    WHERE sale_date >= ?
+      AND sale_date < ?
+    GROUP BY city
+)
+SELECT city, city_sales
+FROM sales_by_city
+ORDER BY city_sales DESC, city ASC
+LIMIT ?
+"""
+
+with duckdb.connect() as connection:
+    city_sales = connection.execute(
+        city_query,
+        [data_path, start_date, end_exclusive, top_city_count],
+    ).df()
+
+if city_sales.empty:
+    st.info("No customer city sales were found in the selected period.")
+else:
+    city_chart = (
+        alt.Chart(city_sales)
+        .mark_bar()
+        .encode(
+            x=alt.X("city_sales:Q", title="Total sales", axis=alt.Axis(format=euro_format)),
+            y=alt.Y("city:N", title="Customer city", sort=city_sales["city"].tolist()),
+            tooltip=[
+                alt.Tooltip("city:N", title="Customer city"),
+                alt.Tooltip("city_sales:Q", title="Total sales", format=euro_format),
+            ],
+        )
+        .configure(locale={"number": dutch_number_locale})
+    )
+    st.altair_chart(city_chart)
+    st.dataframe(
+        city_sales.style.format(
+            {"city_sales": "€ {:,.2f}"}, decimal=",", thousands="."
+        ),
+        hide_index=True,
+        column_config={"city": "Customer city", "city_sales": "Total sales"},
+    )
