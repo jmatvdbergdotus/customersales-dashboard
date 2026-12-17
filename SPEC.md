@@ -1,0 +1,92 @@
+# CustomerSales Dashboard Specification
+
+**Version 0.1 · 17 December 2026 · Proposed build specification and current-state assessment**
+
+## 1. Assignment and decision
+
+The sales manager needs to know whether sales are improving, where growth or decline is coming from, and which parts of the business deserve attention. A sales change is a signal to investigate. The data can show when sales changed and which categories or customers contributed to totals. It cannot establish why sales changed or measure profit.
+
+The exploration assignment requires a Streamlit fact sheet with at least five management questions, interactive queries and widgets for every question, a year-over-year (YoY) question, a year-to-date (YTD) question, and independent validation of all results in Excel. The five questions below come from the CustomerSales notebook. The assignment brief was supplied by the student.
+
+## 2. What already exists
+
+| Evidence reviewed | What it establishes | How it informs this build |
+| --- | --- | --- |
+| DataCamp certificates for Introduction to Python for Developers, Python Toolbox, and Intermediate Python for Developers | Three completed courses. Introduction to Data Visualization with Seaborn is in progress, as reported by the student. | Use familiar Python and practise one Seaborn plot in the notebook. Use Altair for the interactive app. |
+| BasicDataTypesAssignment notebook | Practice with strings, numbers, `None`, collections and comprehensions. | Use simple data structures for widget choices and handle unavailable values explicitly. |
+| ControlStructuresAssignment notebook | Practice with conditions, loops and exception handling, including invalid input. | Check dates and empty results. Keep input errors understandable. |
+| DuckDB demo | Locates Parquet files with `os.path`, loads temporary tables, counts rows, joins customers to orders and order lines, and saves an Altair chart. | Reuse the pattern of checking rows before aggregating and keeping SQL and chart logic easy to explain. The city chart is a practice example. The dashboard's segment is a product category code. |
+| CustomerSales notebook and local Excel workbook | SQL Server extraction through ODBC, pandas checks and Parquet export, a saved DuckDB table, a monthly query, and an Excel source and Pivot sheet. The student reported that monthly results matched Excel. | Use this as the Q1 starting point. Record the precise selections and Excel results before claiming formal acceptance. |
+| Public [app.py](app.py) and [Parquet extract](customer_sales.parquet) | Q1 has two date widgets, a DuckDB query, an Altair line chart and a results table. The app reads Parquet directly. The notebook also demonstrates a persistent DuckDB file. | Keep Parquet as the public runtime input. Use DuckDB in both workflows. The published code covers Q1. Q2–Q5 and the full Excel evidence remain to be built. |
+
+Personal certificates, notebook outputs and local connection details stay in the student's coursework. This public repository contains the app, its approved extract and this specification.
+
+## 3. Data and common rules
+
+- **One row** represents one product on one order. The pair `order_id` and `product_id` identifies that line. The extraction starts from `orderline`, joins `custorder` for `sale_date` and `customer_id`, and joins `product` for `segment`.
+- **Sales** are the sum of `sales_amount`, the source line total. Sales are reported by order date. The discount, tax and currency conventions need confirmation before the app adds a currency symbol or makes more specific claims. Preserve the source amount, including any signed adjustments in a future extract. Sum exact values before formatting to two decimal places. `COUNT(*)` is a count of order lines.
+- **Observed public snapshot.** DuckDB found 530 rows, 10 distinct customers, three category codes, and total sales of **126,780.20**. Order dates run from **6 January 2017 through 26 December 2019**. The checks found no duplicate order/product pair, missing date or amount, missing customer or category, or negative sale. These observations refer to this extract.
+- **Date filters** include both selected dates. Query from the start date up to, but excluding, the day after the end date. A monthly group uses the first day of its month as a label. A filter starting mid-month includes only eligible rows. If the range is reversed, show a clear message. If there are no rows, show an empty-state message. Show the effective date range with each result.
+- **Coverage.** A first or last sale date says when orders occurred. It does not show when the source became complete or when extraction stopped. Record the extract's verified coverage separately. Apply this rule to annual and YTD comparisons.
+- **Read-only app.** Streamlit uses DuckDB to query the included Parquet file and Altair for charts. Python builds the date windows and passes widget values as SQL parameters. Use the existing familiar `os.path` approach if editing path code. The app should work from a fresh clone using the README commands and show an actionable message for a missing file. The optional saved DuckDB file is a notebook learning exercise. The deployed dashboard needs no SQL Server connection.
+- **Refresh.** Use the same snapshot for the app and Excel. When the data changes, record the new snapshot and rerun the checks. If the local DuckDB table is used for a cross-check, refresh it explicitly because `CREATE TABLE IF NOT EXISTS` leaves an existing table as it is.
+
+## 4. Requirements for the five questions
+
+| ID | Management question and widget | Calculation and visible result |
+| --- | --- | --- |
+| **Q1** | How did sales change month by month during a selected period? **Start and end date.** | Sum sales and count lines for each calendar month within the selected dates. Show an Altair line chart and table in chronological order. Label a partial first or last month through the effective range. If a month between results has no records, display a gap and explain it rather than implying an observed total. |
+| **Q2** | Which segments generated the most sales in a selected period? **Start and end date, Top N categories.** | Group sales by product category code, rank by sales descending, then by category code ascending when tied. Show a horizontal bar chart and matching table. Include blank or missing codes as an explicit unclassified category if they appear in a later extract. Return up to N categories. |
+| **Q3** | How concentrated are sales among our top customers? **Start and end date, Top N customers.** | Group by customer ID, rank by sales descending and then by numeric ID ascending. Show the selected customers, their combined sales, the overall sales for the same dates, and the share. Keep sales with missing IDs in the overall total and outside the ranking. If the overall sales total is zero or there are no eligible customer IDs, show an unavailable share with a reason. |
+| **Q4** | How did sales in one completed year compare with the previous year? **Reporting year.** | Compare 1 January–31 December of the selected year and the preceding year. Display both totals, the amount change and percentage change. Only mark comparisons as complete when both calendar windows are verified. See the coverage decision below. |
+| **Q5** | How do sales from 1 January through a selected date compare with the same period last year? **As-of date.** | Compare each year's 1 January through the same month and day. Map 29 February to 28 February in a non-leap comparison year. Display both date windows, totals, amount change and percentage change. Apply the same coverage rule to both windows. |
+
+For Q4 and Q5, amount change is current minus prior. Percentage change is the amount change divided by prior sales, multiplied by 100. A zero prior total makes the percentage unavailable. A verified period with no transactions can show zero. An unverified period needs an explicit coverage label. Top N defaults to three, or the number available if fewer exist. Q1–Q3 can share the date range. Q4 and Q5 use their own date controls.
+
+### Decisions for the student to review
+
+| Decision | Proposed rule and reason |
+| --- | --- |
+| **D1. Historical coverage** | Confirm coverage from the source or with the teacher. Until then, let users inspect historical Q4 and Q5 comparisons labelled **Recorded sales only — coverage unverified**, with visible dates and no claim that the periods are complete. If the assignment requires verified full-year coverage, Q4 acceptance stays open until coverage is established. Use 2019 vs 2018 and January YTD to demonstrate the calculations. Never default to today's year for this extract. |
+| **D2. Meaning of sales** | Use source line totals and neutral labels for this build. Confirm currency, tax, discounts and adjustment interpretation before extending the measure or giving financial advice. |
+| **D3. Where decline comes from** | Q2 and Q3 show who or what contributed to sales in a selected window. A ranked chart alone cannot explain a decline. Consider using the same category selection in two periods during the walkthrough. A formal breakdown of changes by category is a possible later question. |
+| **D4. Public evidence** | Publish this specification and the approved extract in the public repository. Keep source credentials and personal coursework private. Record test evidence by case ID and value. Only publish an Excel workbook if it is cleared for sharing. |
+
+## 5. Acceptance checks and Excel model
+
+Make a structured Excel table from the individual lines of the same snapshot. Use a PivotTable for months, category and customer totals, and formulas such as `SUMIFS` for date windows. Use the same inclusive start and exclusive next-day end bounds. Apply the same ordering for ties. Verify counts, labels, dates, totals and percentages. Compare money at two decimal places and percentages within 0.01 percentage points after rounding.
+
+These benchmark values were calculated from the public Parquet extract in DuckDB. They are expected values for testing. Record the independent Excel result before marking any new case **Pass**.
+
+| Case | Widget selection and expected outcome | Independent Excel check |
+| --- | --- | --- |
+| **Q1-A** | 6–31 January 2017 shows January 2017, 20 order lines and sales of 5,209.90. | Group the filtered rows by year and month, sum sales and count order lines. |
+| **Q1-B** | Change the range to part of a month. Check that the selected end day is included and reverse the dates to trigger a message. | Filter the raw rows to the same dates and compare the total and count. |
+| **Q2-A** | Full observed date range, Top 2. Show `lux` at 49,886.05 and `bio` at 46,440.95. | Pivot by category and sort by totals. Compare category order and displayed amounts. |
+| **Q3-A** | Full observed date range, Top 3. Combined sales are 41,806.90 out of 126,780.20, or **32.98%**. Change Top N and check that the denominator stays the same. | Rank a customer PivotTable. Sum the displayed customers and divide by all filtered sales. |
+| **Q4-A** | Select 2019 vs 2018. Recorded totals are 36,570.20 and 45,789.20, with a change of **−9,219.00 (−20.13%)**. Display the coverage label until both years are verified. | Use one full-year `SUMIFS` per year and calculate both changes. |
+| **Q5-A** | As of 31 January 2019, compare 1–31 January in 2019 and 2018. Recorded totals are 1,984.40 and 3,449.05, with a change of **−1,464.65 (−42.47%)**. | Use one `SUMIFS` per matching window and compare the actual start and end dates as well as the results. |
+| **EDGE-1** | Test a ranking tie, a missing category or customer, an empty range, a zero base and 29 February using a separate small test table where the public extract lacks such rows. | Make the same small test table in Excel and calculate the expected order, labels and results independently. |
+
+Log **case ID, extract version, widget values, expected Excel result, actual app result, difference and status**. Q1 has a reported Excel cross-check. Q2–Q5 and the edge cases still need build and test evidence. Test again through the widgets after any query changes.
+
+## 6. How to use this spec with an AI coding agent
+
+This is a small-project adaptation of Volkhover's published approach. It links observed facts, decisions, requirements and tests in one Markdown file. The student owns the business rules and accepts the results. The AI can inspect code, propose test cases, and implement one agreed change at a time.
+
+1. Review D1–D4 and record any changes here. Start with Q1 as the reference behaviour.
+2. Build Q2 in a notebook or small SQL exercise first. Calculate Q2-A independently in Excel. Ask the agent to add Q2 to Streamlit, explain the query, and show evidence that Q1 still works.
+3. Repeat for Q3, then Q4 and Q5. Ask the agent to identify any assumptions about date coverage or missing data before implementing an affected rule.
+4. Review the widget behaviour and explain the SQL with your own example. Record the Excel checks and any changes to the specification alongside the implementation.
+
+**Example prompt for the next build step**
+
+> Read SPEC.md and app.py. Implement Q2 only. Reuse the selected date range. Add a Top N widget, its SQL query, a horizontal bar chart and a results table. Check Q2-A and report what you verified. Keep Q1 working. Ask me before changing a metric definition, and explain the grouping and tie-break in plain language.
+
+**Definition of done.** A teacher can open the public repository, run the app using the supplied extract and use the widgets to drive all five queries. Each result has an independently recorded Excel check. Date coverage and any results that cannot be calculated are visible in the dashboard. The student can explain one example from widget selection through SQL to the Excel comparison.
+
+## References
+
+- Volkhover, A. (n.d.). [Spec-driven development](https://anatoly.com/sdd). Author's public description of the method.
+- Volkhover, A. (2026). [Agentic spec-driven development: A practical method for using AI to build complete specifications for software, products, and knowledge work](https://agentic-spec.com/). Book suggested in class. This specification uses the publicly available description of the method.
+- Project sources include the student-supplied assignment brief, CustomerSales notebook, coursework notebooks, DuckDB demo, Excel workbook, and public repository files.
