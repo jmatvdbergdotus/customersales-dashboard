@@ -1,6 +1,6 @@
 # CustomerSales Dashboard Specification
 
-**Version 0.4 · Proposed build specification and current-state assessment**
+**Version 0.5 · Proposed build specification and current-state assessment**
 
 ## 1. Assignment and decision
 
@@ -24,7 +24,7 @@ Personal certificates, notebook outputs and local connection details stay in the
 ## 3. Data and common rules
 
 - **One row** represents one product on one order. The pair `order_id` and `product_id` identifies that line. The extraction starts from `orderline`, joins `custorder` for `sale_date` and `customer_id`, and joins `product` for `segment`.
-- **Sales** are the sum of `sales_amount`, the source line total. Sales are reported by order date. Display the supplied amounts in euros using Dutch (Netherlands) formatting. Confirm the discount and tax conventions before making more specific claims. Preserve the source amount, including any signed adjustments in a future extract. Sum exact values before formatting to two decimal places. `COUNT(*)` is a count of order lines.
+- **Total sales** means the value of orders placed during the selected period. Sum `sales_amount` for order lines whose order date falls in that period. Payment timing is outside this measure. Display the supplied amounts in euros using Dutch (Netherlands) formatting. Confirm the discount and tax conventions before making more specific claims. Preserve the source amount, including any signed adjustments in a future extract. Sum exact values before formatting to two decimal places. `COUNT(*)` is a count of order lines.
 - **Observed public snapshot.** DuckDB found 530 rows, 10 distinct customers, three category codes, and total sales of **126,780.20**. Order dates run from **6 January 2017 through 26 December 2019**. The checks found no duplicate order/product pair, missing date or amount, missing customer or category, or negative sale. These observations refer to this extract.
 - **Year and month filters.** Q1 and Q2 share a Year dropdown. Choose a year to enable separate Start month and End month dropdowns for that year. All years includes the entire extract and disables the month controls. Selected months include every calendar day. SQL uses the first day of the following month as the exclusive upper bound. Show the effective date range. If the range is reversed or has no rows, show a clear message.
 - **Display format.** Use Dutch euro formatting for sales in tables, chart axes, tooltips and future summary figures, for example **€ 49.886,05**. Use **dd/mm/yyyy** for exact dates, for example **06/01/2017**. Use **month name and year**, for example **January 2017**, in the Q1 chart and table. Show the year and month names separately in the filters. The app still filters dates and sorts sales by their underlying values.
@@ -50,7 +50,7 @@ For Q4 and Q5, amount change is current minus prior. Percentage change is the am
 | Decision | Proposed rule and reason |
 | --- | --- |
 | **D1. Historical coverage** | Confirm coverage from the source or with the teacher. Until then, let users inspect historical Q4 and Q5 comparisons labelled **Recorded sales only — coverage unverified**, with visible dates and no claim that the periods are complete. If the assignment requires verified full-year coverage, Q4 acceptance stays open until coverage is established. Use 2019 vs 2018 and January YTD to demonstrate the calculations. Never default to today's year for this extract. |
-| **D2. Meaning of sales** | Use source line totals and display them in euros as requested. Confirm tax, discounts and adjustment interpretation before extending the measure or giving financial advice. |
+| **D2. Meaning of sales** | Use source line totals grouped or filtered by order date and display them in euros. Confirm tax, discounts and adjustment interpretation before extending the measure or giving financial advice. |
 | **D3. Where decline comes from** | Q2 and Q3 show who or what contributed to sales in a selected window. A ranked chart alone cannot explain a decline. Consider using the same category selection in two periods during the walkthrough. A formal breakdown of changes by category is a possible later question. |
 | **D4. Public evidence** | Publish this specification and the approved extract in the public repository. Keep source credentials and personal coursework private. Record test evidence by case ID and value. Only publish an Excel workbook if it is cleared for sharing. |
 
